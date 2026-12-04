@@ -30,9 +30,11 @@ interface Bridge {
   sendAudioFlushed(): void
   sendLevel(m: unknown): void
   sendAudioStatus(m: unknown): void
+  sendRecord(m: unknown): void
 }
 
-export type CaptureMsg = { action: 'start'; sessionId: string; startedAt: number } | { action: 'flush'; sources: Source[] } | { action: 'stop' | 'pause' | 'resume' }
+export type CaptureMsg =
+  { action: 'start'; sessionId: string; startedAt: number } | { action: 'flush'; sources: Source[] } | { action: 'stop' | 'pause' | 'resume' }
 export interface PickerInit {
   codeLang: string
   dataUrl: string
@@ -147,7 +149,9 @@ export const api = {
       ),
     remove: (id: string) => call<void>('km:history:remove', id),
     removeAll: () => call<void>('km:history:removeAll'),
-    export: (id: string, fmt: 'md' | 'json') => call<string | null>('km:history:export', id, fmt)
+    export: (id: string, fmt: 'md' | 'json') => call<string | null>('km:history:export', id, fmt),
+    recordings: (id: string) => call<number>('km:history:recordings', id),
+    showRecording: (id?: string) => call<void>('km:history:showRecording', id)
   },
   asr: {
     status: () => call<AsrStatus>('km:asr:status'),

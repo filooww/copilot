@@ -40,6 +40,7 @@ import { extractText } from './context/importers'
 import { chunkText } from './context/retrieval'
 import { runDiagnostics } from './diagnostics'
 import { exportSession } from './export'
+import { Recordings } from './recordings'
 import { checkEndpoint, NetGuard, ProviderError } from './net/guard'
 import { claudeBin, claudeStatus, CLAUDE_SUB_MODELS, loginScript } from './providers/claude-cli'
 import { PRESETS } from './providers/presets'
@@ -83,6 +84,7 @@ const guard = new NetGuard()
 const settings = new SettingsStore(join(dataDir, 'settings.json'), join(dataDir, 'providers.json'))
 if (isMac) settings.patch({ shortcuts: easyMacShortcuts(settings.get().shortcuts) })
 const db = new Db(join(dataDir, 'kairos.db'))
+const recordings = new Recordings(join(dataDir, 'recordings'))
 const interrupted = db.recoverInterrupted()
 let secrets: SecretStore
 let registry: ProviderRegistry
@@ -788,6 +790,16 @@ function registerIpc(): void {
       })
     }
   )
+  ipcMain.on('km:record', (e, m: { sessionId: string; op: 'begin' | 'data' | 'end'; ext?: string; data?: ArrayBuffer }) => {
+    if (e.sender !== dashboard?.webContents) return
+    try {
+      if (m.op === 'begin') recordings.begin(String(m.sessionId), String(m.ext))
+      else if (m.op === 'data' && m.data) recordings.append(String(m.sessionId), m.data)
+      else if (m.op === 'end') recordings.end(String(m.sessionId))
+    } catch (err) {
+      log('record_error', { message: err instanceof Error ? err.message : String(err) })
+    }
+  })
   ipcMain.on('km:audio-flushed', () => flushAck?.())
   ipcMain.on('km:csp', (_e, m: { url: string; directive: string }) => {
     log('renderer_blocked', { url: String(m.url).split('?')[0].slice(0, 200), by: 'csp', directive: String(m.directive).slice(0, 40) })
@@ -871,8 +883,23 @@ function registerIpc(): void {
 
   handle('km:history:list', (q?: string) => db.listSessions(q))
   handle('km:history:get', (id: string) => db.sessionDetail(id))
-  handle('km:history:remove', (id: string) => db.deleteSession(id))
-  handle('km:history:removeAll', () => db.deleteAllHistory())
+  handle('km:history:remove', (id: string) => {
+    db.deleteSession(id)
+    recordings.remove(id)
+  })
+  handle('km:history:removeAll', () => {
+    db.deleteAllHistory()
+    recordings.removeAll()
+  })
+  handle('km:history:recordings', (id: string) => recordings.files(id).length)
+  handle('km:history:showRecording', (id?: string) => {
+    const f = id ? recordings.files(id).at(-1) : undefined
+    if (f) shell.showItemInFolder(f)
+    else {
+      mkdirSync(recordings.dir, { recursive: true })
+      void shell.openPath(recordings.dir)
+    }
+  })
   handle('km:history:export', async (id: string, fmt: 'md' | 'json') => {
     const content = exportSession(db.sessionDetail(id), fmt)
     const r = await dialog.showSaveDialog(dashboard!, {

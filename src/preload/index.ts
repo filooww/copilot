@@ -28,7 +28,8 @@ const api = {
   sendAudio: (m: unknown) => ipcRenderer.send('km:audio', m),
   sendAudioFlushed: () => ipcRenderer.send('km:audio-flushed'),
   sendLevel: (m: unknown) => ipcRenderer.send('km:level', m),
-  sendAudioStatus: (m: unknown) => ipcRenderer.send('km:audio-status', m)
+  sendAudioStatus: (m: unknown) => ipcRenderer.send('km:audio-status', m),
+  sendRecord: (m: unknown) => ipcRenderer.send('km:record', m)
 }
 
 export type KmBridge = typeof api
