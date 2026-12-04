@@ -844,7 +844,7 @@ function registerIpc(): void {
   ipcMain.on('km:record', (e, m: { sessionId: string; op: 'begin' | 'data' | 'end' | 'fail'; ext?: string; data?: ArrayBuffer; message?: string }) => {
     if (e.sender !== dashboard?.webContents) return
     try {
-      if (m.op === 'begin') recordings.begin(String(m.sessionId), String(m.ext))
+      if (m.op === 'begin') recordings.begin(String(m.sessionId), String(m.ext), profile().name)
       else if (m.op === 'data' && m.data) recordings.append(String(m.sessionId), m.data)
       else if (m.op === 'end') recordings.end(String(m.sessionId))
       else if (m.op === 'fail') recordingFailed(String(m.message ?? 'ошибка записи'))
