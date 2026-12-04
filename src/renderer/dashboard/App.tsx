@@ -54,7 +54,8 @@ export function App() {
             sessionId: m.sessionId,
             micDeviceId: st.audio.micDeviceId,
             captureMic: st.audio.captureMic && st.consent.mic,
-            captureSystem: st.audio.captureSystem && st.consent.system
+            captureSystem: st.audio.captureSystem && st.consent.system,
+            record: st.audio.record
           })
           setPage('live')
         } else if (m.action === 'stop') void capture.current.stop()

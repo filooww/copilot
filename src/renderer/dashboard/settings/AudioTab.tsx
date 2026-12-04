@@ -188,6 +188,17 @@ export function DeviceSettings({ ctx }: { ctx: Ctx }) {
         <div className="small muted">Совет: наушники убирают эхо собеседника в микрофоне.</div>
         <Probe source="remote" deviceId={null} />
       </div>
+      <div className="col">
+        <Toggle
+          on={a.record}
+          onChange={(v) => void ctx.patch({ audio: { record: v } })}
+          label="Записывать собеседование"
+          hint="Сохраняет звук обеих сторон в один файл .m4a на этом компьютере, в интернет ничего не уходит. Запись открывается из Истории. В ряде стран на запись разговора нужно согласие собеседника."
+        />
+        <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => void api.history.showRecording()}>
+          Открыть папку записей
+        </button>
+      </div>
     </div>
   )
 }

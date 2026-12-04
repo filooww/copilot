@@ -141,6 +141,7 @@ interface Channel {
   vad: Vad
   level: number
   levelTimer: number
+  tap: MediaStreamAudioSourceNode | null
 }
 
 export interface CaptureOptions {
@@ -148,6 +149,52 @@ export interface CaptureOptions {
   micDeviceId: string | null
   captureMic: boolean
   captureSystem: boolean
+  record: boolean
+}
+
+const REC_TYPES = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus']
+
+/** Mixes both sides into one file. Chunks go to main every few seconds, so a crash loses seconds, not the interview. */
+class SessionRecorder {
+  private ctx = new AudioContext({ sampleRate: 48000 })
+  private dest = this.ctx.createMediaStreamDestination()
+  private rec: MediaRecorder
+  private done: Promise<void>
+
+  constructor(readonly sessionId: string) {
+    const mimeType = REC_TYPES.find((t) => MediaRecorder.isTypeSupported(t)) ?? ''
+    this.rec = new MediaRecorder(this.dest.stream, { mimeType, audioBitsPerSecond: 96000 })
+    km.sendRecord({ sessionId, op: 'begin', ext: this.rec.mimeType.includes('mp4') ? 'm4a' : 'webm' })
+    let chain = Promise.resolve()
+    this.rec.ondataavailable = (e) => {
+      if (!e.data.size) return
+      chain = chain.then(async () => km.sendRecord({ sessionId, op: 'data', data: await e.data.arrayBuffer() }))
+    }
+    this.done = new Promise((resolve) => {
+      this.rec.onstop = () => void chain.then(() => km.sendRecord({ sessionId, op: 'end' })).then(resolve)
+    })
+    this.rec.start(5000)
+  }
+
+  tap(stream: MediaStream): MediaStreamAudioSourceNode {
+    const n = this.ctx.createMediaStreamSource(stream)
+    n.connect(this.dest)
+    return n
+  }
+
+  pause(): void {
+    if (this.rec.state === 'recording') this.rec.pause()
+  }
+
+  resume(): void {
+    if (this.rec.state === 'paused') this.rec.resume()
+  }
+
+  async finish(): Promise<void> {
+    if (this.rec.state !== 'inactive') this.rec.stop()
+    await this.done
+    await this.ctx.close().catch(() => {})
+  }
 }
 
 export class CaptureController {
@@ -155,10 +202,20 @@ export class CaptureController {
   private opts: CaptureOptions | null = null
   private restarts: Record<Source, number> = { user: 0, remote: 0 }
   private outputSig: string | null = null
+  private recorder: SessionRecorder | null = null
   private onDeviceChange = () => void this.handleDeviceChange()
 
   async start(opts: CaptureOptions): Promise<void> {
-    await this.stop()
+    await this.stopChannels()
+    if (this.recorder && (!opts.record || this.recorder.sessionId !== opts.sessionId)) await this.finishRecording()
+    if (opts.record && !this.recorder) {
+      try {
+        this.recorder = new SessionRecorder(opts.sessionId)
+      } catch {
+        this.recorder = null
+      }
+    }
+    this.recorder?.resume()
     this.opts = opts
     this.restarts = { user: 0, remote: 0 }
     navigator.mediaDevices.addEventListener('devicechange', this.onDeviceChange)
@@ -170,7 +227,8 @@ export class CaptureController {
 
   async pause(): Promise<void> {
     const o = this.opts
-    await this.stop()
+    await this.stopChannels()
+    this.recorder?.pause()
     this.opts = o
     km.sendAudioStatus({ source: 'user', state: 'off', label: 'пауза' })
     km.sendAudioStatus({ source: 'remote', state: 'off', label: 'пауза' })
@@ -181,9 +239,20 @@ export class CaptureController {
   }
 
   async stop(): Promise<void> {
+    await this.stopChannels()
+    await this.finishRecording()
+  }
+
+  private async stopChannels(): Promise<void> {
     navigator.mediaDevices.removeEventListener('devicechange', this.onDeviceChange)
     for (const src of Object.keys(this.channels) as Source[]) await this.close(src, true)
     this.opts = null
+  }
+
+  private async finishRecording(): Promise<void> {
+    const r = this.recorder
+    this.recorder = null
+    await r?.finish()
   }
 
   /** IPC keeps order, so main sees the acknowledgement after the finals this produced. */
@@ -208,7 +277,7 @@ export class CaptureController {
         (u) => send(u, false),
         (u) => send(u, true)
       )
-      const ch: Channel = { stream, ctx, node, vad, level: 0, levelTimer: 0 }
+      const ch: Channel = { stream, ctx, node, vad, level: 0, levelTimer: 0, tap: this.recorder?.tap(stream) ?? null }
       node.port.onmessage = (e: MessageEvent<Float32Array>) => {
         for (let i = 0; i < e.data.length; i += FRAME) {
           const rms = vad.push(e.data.subarray(i, i + FRAME), Date.now())
@@ -240,6 +309,7 @@ export class CaptureController {
     if (flush) ch.vad.flush()
     clearInterval(ch.levelTimer)
     ch.node.port.onmessage = null
+    ch.tap?.disconnect()
     for (const t of ch.stream.getTracks()) t.stop()
     await ch.ctx.close().catch(() => {})
     km.sendLevel({ source, rms: 0 })

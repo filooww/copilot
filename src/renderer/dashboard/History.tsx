@@ -9,6 +9,7 @@ export function History() {
   const [list, reload] = useAsync(() => api.history.list(q), [q])
   const [open, setOpen] = useState<string | null>(null)
   const [detail] = useAsync(() => (open ? api.history.get(open) : Promise.resolve(null)), [open])
+  const [recs] = useAsync(() => (open ? api.history.recordings(open) : Promise.resolve(0)), [open])
   const [msg, setMsg] = useState<string | null>(null)
   const [confirmAll, setConfirmAll] = useState(false)
 
@@ -25,7 +26,7 @@ export function History() {
         <div className="row">
           {confirmAll ? (
             <>
-              <span className="small">Удалить все сессии, транскрипты и журнал без возможности восстановления?</span>
+              <span className="small">Удалить все сессии, транскрипты, записи и журнал без возможности восстановления?</span>
               <button
                 className="btn danger sm"
                 onClick={async () => {
@@ -75,6 +76,11 @@ export function History() {
               <div className="row between">
                 <h2>{String(detail.session?.title ?? '')}</h2>
                 <div className="row">
+                  {!!recs && (
+                    <button className="btn sm" onClick={() => void api.history.showRecording(open!)}>
+                      Запись
+                    </button>
+                  )}
                   <button className="btn sm" onClick={async () => setMsg((await api.history.export(open!, 'md')) ? 'Экспортировано в Markdown' : null)}>
                     Экспорт .md
                   </button>
