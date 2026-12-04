@@ -56,6 +56,19 @@ body {
   background: var(--surface-3);
   color: var(--text);
 }
+.ov-rec {
+  color: #e5484d;
+}
+.ov-rec.on {
+  background: #e5484d;
+  color: #fff;
+  animation: ov-rec-pulse 1.6s ease-in-out infinite;
+}
+@keyframes ov-rec-pulse {
+  50% {
+    opacity: 0.6;
+  }
+}
 .ov-btn svg {
   display: block;
   margin: auto;

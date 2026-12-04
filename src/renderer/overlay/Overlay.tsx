@@ -202,6 +202,17 @@ export function Overlay() {
             </button>
             <span className="grow" />
             <button
+              className={`ov-btn ov-rec ${snap.recording ? 'on' : ''}`}
+              title={
+                snap.recording
+                  ? `Остановить запись (${prettyShortcut(keys.toggleRecord)})`
+                  : `Записать ${settings.recording.kind === 'video' ? 'экран' : 'звук'} (${prettyShortcut(keys.toggleRecord)})`
+              }
+              onClick={() => void api.recording.toggle()}
+            >
+              {snap.recording ? '■' : '●'}
+            </button>
+            <button
               className="ov-btn"
               title={`${snap.listening ? 'Пауза' : 'Продолжить'} (${prettyShortcut(keys.toggleListen)})`}
               onClick={() => void api.session.toggleListen()}

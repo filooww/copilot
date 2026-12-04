@@ -192,6 +192,7 @@ export function DeviceSettings({ ctx }: { ctx: Ctx }) {
       </div>
       <div className="col">
         <b>Запись собеседования</b>
+        <span className="small muted">Формат для кнопки ● и горячей клавиши:</span>
         <select className="input" value={r.kind} onChange={(e) => void ctx.patch({ recording: { kind: e.target.value as 'audio' | 'video' } })}>
           <option value="audio">Только звук (.m4a)</option>
           <option value="video">Экран и звук (.mp4)</option>
@@ -200,7 +201,7 @@ export function DeviceSettings({ ctx }: { ctx: Ctx }) {
           on={r.auto}
           onChange={(v) => void ctx.patch({ recording: { auto: v } })}
           label="Записывать каждую сессию с начала"
-          hint={`Иначе запись включается только когда нужно: кнопка «Запись» во время сессии, меню в строке меню или ${pretty(ctx.settings.shortcuts.toggleRecord)}.`}
+          hint={`Иначе запись включается только когда нужно: кнопки «Записать экран» и «Записать звук» во время сессии, кнопка ● в окне подсказок, меню в строке меню или ${pretty(ctx.settings.shortcuts.toggleRecord)}.`}
         />
         <div className="small muted ellipsis" title={r.dir ?? ''}>
           Папка: {r.dir ?? 'папка данных Copilot'}

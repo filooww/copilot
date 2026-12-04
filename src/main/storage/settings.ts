@@ -40,7 +40,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoAnswer: false,
   asr: { backend: 'cpu', model: 'base', language: 'ru', vocabulary: ['PostgreSQL', 'FastAPI', 'Kubernetes', 'Docker', 'React', 'TypeScript'], threads: 6 },
   audio: { micDeviceId: null, captureMic: true, captureSystem: true },
-  recording: { auto: false, kind: 'audio', dir: null },
+  recording: { auto: false, kind: 'video', dir: null },
   contextWindowMin: 3,
   overlay: {
     bounds: null,

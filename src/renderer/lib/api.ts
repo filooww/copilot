@@ -158,7 +158,7 @@ export const api = {
     showRecording: (id?: string) => call<void>('km:history:showRecording', id)
   },
   recording: {
-    toggle: () => call<void>('km:record:toggle'),
+    toggle: (kind?: RecordKind) => call<void>('km:record:toggle', kind),
     chooseDir: () => call<Settings>('km:record:chooseDir')
   },
   asr: {
