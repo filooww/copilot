@@ -19,6 +19,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type {
+  RecordKind,
   AnswerKind,
   AppSnapshot,
   DeepPartial,
@@ -445,13 +446,22 @@ function setRecording(on: boolean): void {
   refreshTray()
 }
 
-function toggleRecord(): void {
+/** With a kind, starts that recording and remembers it for the hotkey; without one, flips the remembered kind. */
+function toggleRecord(kind?: RecordKind): void {
   if (!sessionMgr.active) {
-    if (!overlay?.isVisible()) sessionMgr.notice('Запись включается во время сессии')
+    sessionMgr.notice('Запись включается во время сессии')
     return
   }
+  if (kind === 'audio' || kind === 'video') {
+    if (s().recording.kind !== kind) {
+      settings.patch({ recording: { kind } })
+      broadcast('km:settings', s())
+    }
+    if (sessionMgr.snap.recording && sessionMgr.snap.recording !== kind) setRecording(false)
+  }
   setRecording(!sessionMgr.snap.recording)
-  sessionMgr.notice(sessionMgr.snap.recording ? 'Запись идёт' : 'Запись остановлена')
+  const what = s().recording.kind === 'video' ? 'экрана' : 'звука'
+  sessionMgr.notice(sessionMgr.snap.recording ? `Идёт запись ${what}` : 'Запись остановлена')
 }
 
 function recordingFailed(message: string): void {
@@ -515,7 +525,7 @@ const SHORTCUT_ACTIONS: Record<ShortcutAction, () => void> = {
   },
   panic,
   toggleDock,
-  toggleRecord
+  toggleRecord: () => toggleRecord()
 }
 
 /** OS hotkeys, not a keyboard hook, so nothing can leak if the app crashes. */
@@ -670,7 +680,12 @@ function refreshTray(): void {
         : { label: 'Начать сессию', click: () => startSession('live', true) },
       ...(active
         ? [
-            { label: sessionMgr.snap.recording ? 'Остановить запись' : 'Начать запись', click: toggleRecord },
+            ...(sessionMgr.snap.recording
+              ? [{ label: 'Остановить запись', click: () => toggleRecord() }]
+              : [
+                  { label: 'Записать экран', click: () => toggleRecord('video') },
+                  { label: 'Записать звук', click: () => toggleRecord('audio') }
+                ]),
             { label: 'Завершить сессию', click: stopSession }
           ]
         : []),
@@ -838,7 +853,7 @@ function registerIpc(): void {
       recordingFailed(`папка недоступна (${err instanceof Error ? err.message : String(err)})`)
     }
   })
-  handle('km:record:toggle', () => toggleRecord())
+  handle('km:record:toggle', (kind?: RecordKind) => toggleRecord(kind))
   handle('km:record:chooseDir', async () => {
     const r = await dialog.showOpenDialog(dashboard!, {
       title: 'Куда сохранять записи',
