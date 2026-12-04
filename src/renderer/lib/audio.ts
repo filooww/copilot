@@ -1,4 +1,4 @@
-import type { Source } from '@shared/types'
+import type { RecordKind, Source } from '@shared/types'
 import { km } from './api'
 
 const RATE = 16000
@@ -149,10 +149,11 @@ export interface CaptureOptions {
   micDeviceId: string | null
   captureMic: boolean
   captureSystem: boolean
-  record: boolean
+  record: RecordKind | null
 }
 
-const REC_TYPES = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus']
+const AUDIO_TYPES = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus']
+const VIDEO_TYPES = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']
 
 /** Mixes both sides into one file. Chunks go to main every few seconds, so a crash loses seconds, not the interview. */
 class SessionRecorder {
@@ -161,10 +162,28 @@ class SessionRecorder {
   private rec: MediaRecorder
   private done: Promise<void>
 
-  constructor(readonly sessionId: string) {
-    const mimeType = REC_TYPES.find((t) => MediaRecorder.isTypeSupported(t)) ?? ''
-    this.rec = new MediaRecorder(this.dest.stream, { mimeType, audioBitsPerSecond: 96000 })
-    km.sendRecord({ sessionId, op: 'begin', ext: this.rec.mimeType.includes('mp4') ? 'm4a' : 'webm' })
+  static async create(sessionId: string, kind: RecordKind): Promise<SessionRecorder> {
+    // The overlay is excluded from capture, so the hints never end up in the video.
+    const screen =
+      kind === 'video'
+        ? await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15, width: { max: 1920 }, height: { max: 1200 } }, audio: false }).catch(() => {
+            throw new Error('нет доступа к экрану')
+          })
+        : null
+    return new SessionRecorder(sessionId, kind, screen)
+  }
+
+  private constructor(
+    readonly sessionId: string,
+    readonly kind: RecordKind,
+    private screen: MediaStream | null
+  ) {
+    const types = kind === 'video' ? VIDEO_TYPES : AUDIO_TYPES
+    const mimeType = types.find((t) => MediaRecorder.isTypeSupported(t)) ?? ''
+    const stream = new MediaStream([...(screen?.getVideoTracks() ?? []), ...this.dest.stream.getAudioTracks()])
+    this.rec = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 96000, videoBitsPerSecond: 2_500_000 })
+    const mp4 = this.rec.mimeType.includes('mp4')
+    km.sendRecord({ sessionId, op: 'begin', ext: kind === 'video' ? (mp4 ? 'mp4' : 'webm') : mp4 ? 'm4a' : 'webm' })
     let chain = Promise.resolve()
     this.rec.ondataavailable = (e) => {
       if (!e.data.size) return
@@ -173,6 +192,8 @@ class SessionRecorder {
     this.done = new Promise((resolve) => {
       this.rec.onstop = () => void chain.then(() => km.sendRecord({ sessionId, op: 'end' })).then(resolve)
     })
+    for (const t of screen?.getVideoTracks() ?? [])
+      t.addEventListener('ended', () => km.sendRecord({ sessionId, op: 'fail', message: 'захват экрана прервался' }))
     this.rec.start(5000)
   }
 
@@ -193,6 +214,7 @@ class SessionRecorder {
   async finish(): Promise<void> {
     if (this.rec.state !== 'inactive') this.rec.stop()
     await this.done
+    for (const t of this.screen?.getTracks() ?? []) t.stop()
     await this.ctx.close().catch(() => {})
   }
 }
@@ -203,19 +225,14 @@ export class CaptureController {
   private restarts: Record<Source, number> = { user: 0, remote: 0 }
   private outputSig: string | null = null
   private recorder: SessionRecorder | null = null
+  private paused = false
+  private recQueue: Promise<void> = Promise.resolve()
   private onDeviceChange = () => void this.handleDeviceChange()
 
   async start(opts: CaptureOptions): Promise<void> {
     await this.stopChannels()
-    if (this.recorder && (!opts.record || this.recorder.sessionId !== opts.sessionId)) await this.finishRecording()
-    if (opts.record && !this.recorder) {
-      try {
-        this.recorder = new SessionRecorder(opts.sessionId)
-      } catch {
-        this.recorder = null
-      }
-    }
-    this.recorder?.resume()
+    if (this.recorder && this.recorder.sessionId !== opts.sessionId) await this.finishRecording()
+    this.paused = false
     this.opts = opts
     this.restarts = { user: 0, remote: 0 }
     navigator.mediaDevices.addEventListener('devicechange', this.onDeviceChange)
@@ -223,11 +240,33 @@ export class CaptureController {
     else km.sendAudioStatus({ source: 'user', state: 'off', label: 'выключен в настройках' })
     if (opts.captureSystem) await this.open('remote')
     else km.sendAudioStatus({ source: 'remote', state: 'off', label: 'выключен в настройках' })
+    await this.setRecording(opts.record)
+    this.recorder?.resume()
+  }
+
+  /** Turns recording on, off or to another kind mid-session; each run is its own file. */
+  setRecording(kind: RecordKind | null): Promise<void> {
+    this.recQueue = this.recQueue.then(async () => {
+      const o = this.opts
+      if (o) o.record = kind
+      if (this.recorder && this.recorder.kind !== kind) await this.finishRecording()
+      if (!kind || this.recorder || !o) return
+      try {
+        const r = await SessionRecorder.create(o.sessionId, kind)
+        for (const ch of Object.values(this.channels)) if (ch) ch.tap = r.tap(ch.stream)
+        if (this.paused) r.pause()
+        this.recorder = r
+      } catch (e) {
+        km.sendRecord({ sessionId: o.sessionId, op: 'fail', message: e instanceof Error ? e.message : String(e) })
+      }
+    })
+    return this.recQueue
   }
 
   async pause(): Promise<void> {
     const o = this.opts
     await this.stopChannels()
+    this.paused = true
     this.recorder?.pause()
     this.opts = o
     km.sendAudioStatus({ source: 'user', state: 'off', label: 'пауза' })
@@ -252,6 +291,10 @@ export class CaptureController {
   private async finishRecording(): Promise<void> {
     const r = this.recorder
     this.recorder = null
+    for (const ch of Object.values(this.channels)) {
+      ch?.tap?.disconnect()
+      if (ch) ch.tap = null
+    }
     await r?.finish()
   }
 

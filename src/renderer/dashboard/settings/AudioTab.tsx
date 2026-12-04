@@ -3,6 +3,7 @@ import type { AsrStatus, Lang, Source } from '@shared/types'
 import { api, isMac } from '../../lib/api'
 import { probeLevel } from '../../lib/audio'
 import type { Ctx } from '../App'
+import { pretty } from '../Home'
 import { ErrorText, Meter, Toggle } from '../ui'
 
 const WIN_ASR_OPTIONS = [
@@ -158,6 +159,7 @@ export function DeviceSettings({ ctx }: { ctx: Ctx }) {
     return () => navigator.mediaDevices.removeEventListener('devicechange', load)
   }, [])
   const a = ctx.settings.audio
+  const r = ctx.settings.recording
   return (
     <div className="grid2">
       <div className="col">
@@ -189,15 +191,36 @@ export function DeviceSettings({ ctx }: { ctx: Ctx }) {
         <Probe source="remote" deviceId={null} />
       </div>
       <div className="col">
+        <b>Запись собеседования</b>
+        <select className="input" value={r.kind} onChange={(e) => void ctx.patch({ recording: { kind: e.target.value as 'audio' | 'video' } })}>
+          <option value="audio">Только звук (.m4a)</option>
+          <option value="video">Экран и звук (.mp4)</option>
+        </select>
         <Toggle
-          on={a.record}
-          onChange={(v) => void ctx.patch({ audio: { record: v } })}
-          label="Записывать собеседование"
-          hint="Сохраняет звук обеих сторон в один файл .m4a на этом компьютере, в интернет ничего не уходит. Запись открывается из Истории. В ряде стран на запись разговора нужно согласие собеседника."
+          on={r.auto}
+          onChange={(v) => void ctx.patch({ recording: { auto: v } })}
+          label="Записывать каждую сессию с начала"
+          hint={`Иначе запись включается только когда нужно: кнопка «Запись» во время сессии, меню в строке меню или ${pretty(ctx.settings.shortcuts.toggleRecord)}.`}
         />
-        <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => void api.history.showRecording()}>
-          Открыть папку записей
-        </button>
+        <div className="small muted ellipsis" title={r.dir ?? ''}>
+          Папка: {r.dir ?? 'папка данных Copilot'}
+        </div>
+        <div className="row wrap">
+          <button className="btn sm" onClick={() => void api.recording.chooseDir()}>
+            Выбрать папку…
+          </button>
+          <button className="btn sm" onClick={() => void api.history.showRecording()}>
+            Открыть
+          </button>
+          {r.dir && (
+            <button className="btn sm ghost" onClick={() => void ctx.patch({ recording: { dir: null } })}>
+              По умолчанию
+            </button>
+          )}
+        </div>
+        <div className="small faint">
+          Всё сохраняется только на этом компьютере. Окно подсказок в видео не попадает. В ряде стран на запись разговора нужно согласие собеседника.
+        </div>
       </div>
     </div>
   )

@@ -84,7 +84,7 @@ const guard = new NetGuard()
 const settings = new SettingsStore(join(dataDir, 'settings.json'), join(dataDir, 'providers.json'))
 if (isMac) settings.patch({ shortcuts: easyMacShortcuts(settings.get().shortcuts) })
 const db = new Db(join(dataDir, 'kairos.db'))
-const recordings = new Recordings(join(dataDir, 'recordings'))
+const recordings = new Recordings(join(dataDir, 'recordings.json'), join(dataDir, 'recordings'), () => s().recording.dir)
 const interrupted = db.recoverInterrupted()
 let secrets: SecretStore
 let registry: ProviderRegistry
@@ -352,7 +352,9 @@ function afterStart(id: string, mode: 'practice' | 'live' | 'meeting', collapse 
   void asr.ensure()
   warmLocalModel()
   prepareAnswerModels()
-  dashboard?.webContents.send('km:capture', { action: 'start', sessionId: id, startedAt: Date.now() - sessionMgr.sessionClockMs() })
+  const record = s().recording.auto ? s().recording.kind : null
+  sessionMgr.setRecording(record)
+  dashboard?.webContents.send('km:capture', { action: 'start', sessionId: id, startedAt: Date.now() - sessionMgr.sessionClockMs(), record })
   if (mode !== 'meeting') {
     showOverlay()
     if (collapse) collapseDashboard()
@@ -433,6 +435,34 @@ function toggleListen(): void {
   refreshTray()
 }
 
+/** Recording runs only inside a session; the switch changes it any time during one. */
+function setRecording(on: boolean): void {
+  if (!sessionMgr.active) return
+  const kind = on ? s().recording.kind : null
+  if (kind === sessionMgr.snap.recording) return
+  sessionMgr.setRecording(kind)
+  dashboard?.webContents.send('km:capture', { action: 'record', record: kind })
+  refreshTray()
+}
+
+function toggleRecord(): void {
+  if (!sessionMgr.active) {
+    if (!overlay?.isVisible()) sessionMgr.notice('Запись включается во время сессии')
+    return
+  }
+  setRecording(!sessionMgr.snap.recording)
+  sessionMgr.notice(sessionMgr.snap.recording ? 'Запись идёт' : 'Запись остановлена')
+}
+
+function recordingFailed(message: string): void {
+  log('record_error', { message: redact(message).slice(0, 300) })
+  if (!sessionMgr.snap.recording) return
+  sessionMgr.setRecording(null)
+  dashboard?.webContents.send('km:capture', { action: 'record', record: null })
+  sessionMgr.notice(`Запись не идёт: ${message}`)
+  refreshTray()
+}
+
 function panic(): void {
   sessionMgr.panic()
   registry.releaseAll()
@@ -484,7 +514,8 @@ const SHORTCUT_ACTIONS: Record<ShortcutAction, () => void> = {
     if (expanded && !sessionMgr.snap.answers.deep) answerHotkey('deep')
   },
   panic,
-  toggleDock
+  toggleDock,
+  toggleRecord
 }
 
 /** OS hotkeys, not a keyboard hook, so nothing can leak if the app crashes. */
@@ -637,7 +668,12 @@ function refreshTray(): void {
       active
         ? { label: sessionMgr.snap.listening ? 'Пауза' : 'Продолжить', click: toggleListen }
         : { label: 'Начать сессию', click: () => startSession('live', true) },
-      ...(active ? [{ label: 'Завершить сессию', click: stopSession }] : []),
+      ...(active
+        ? [
+            { label: sessionMgr.snap.recording ? 'Остановить запись' : 'Начать запись', click: toggleRecord },
+            { label: 'Завершить сессию', click: stopSession }
+          ]
+        : []),
       ...(isMac ? [{ label: s().window.hideDock ? 'Показать значок в Доке' : 'Скрыть значок из Дока', click: toggleDock }] : []),
       { type: 'separator' },
       { label: 'Аварийная остановка', click: panic },
@@ -666,12 +702,12 @@ function lockDownSessions(): void {
     cb(permission === 'media' || permission === 'display-capture' || permission === 'clipboard-sanitized-write')
   })
   session.defaultSession.setDisplayMediaRequestHandler(
-    (_req, cb) => {
+    (req, cb) => {
       void desktopCapturer
         .getSources({ types: ['screen'] })
         .then((sources) => {
-          // Audio loopback only; the renderer stops the video track immediately.
-          cb(sources[0] ? { video: sources[0], audio: 'loopback' } : null)
+          // Loopback for capture (the renderer drops its video track); a screen recording asks for video alone.
+          cb(sources[0] ? { video: sources[0], ...(req.audioRequested ? { audio: 'loopback' as const } : {}) } : null)
         })
         // macOS refuses without the Screen & System Audio Recording permission; null rejects getDisplayMedia instead of hanging it.
         .catch(() => cb(null))
@@ -790,15 +826,29 @@ function registerIpc(): void {
       })
     }
   )
-  ipcMain.on('km:record', (e, m: { sessionId: string; op: 'begin' | 'data' | 'end'; ext?: string; data?: ArrayBuffer }) => {
+  ipcMain.on('km:record', (e, m: { sessionId: string; op: 'begin' | 'data' | 'end' | 'fail'; ext?: string; data?: ArrayBuffer; message?: string }) => {
     if (e.sender !== dashboard?.webContents) return
     try {
       if (m.op === 'begin') recordings.begin(String(m.sessionId), String(m.ext))
       else if (m.op === 'data' && m.data) recordings.append(String(m.sessionId), m.data)
       else if (m.op === 'end') recordings.end(String(m.sessionId))
+      else if (m.op === 'fail') recordingFailed(String(m.message ?? 'ошибка записи'))
     } catch (err) {
-      log('record_error', { message: err instanceof Error ? err.message : String(err) })
+      recordings.end(String(m.sessionId))
+      recordingFailed(`папка недоступна (${err instanceof Error ? err.message : String(err)})`)
     }
+  })
+  handle('km:record:toggle', () => toggleRecord())
+  handle('km:record:chooseDir', async () => {
+    const r = await dialog.showOpenDialog(dashboard!, {
+      title: 'Куда сохранять записи',
+      defaultPath: recordings.dir,
+      properties: ['openDirectory', 'createDirectory']
+    })
+    if (r.canceled || !r.filePaths[0]) return s()
+    settings.patch({ recording: { dir: r.filePaths[0] } })
+    broadcast('km:settings', s())
+    return s()
   })
   ipcMain.on('km:audio-flushed', () => flushAck?.())
   ipcMain.on('km:csp', (_e, m: { url: string; directive: string }) => {

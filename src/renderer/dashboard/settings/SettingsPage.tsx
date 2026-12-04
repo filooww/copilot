@@ -197,7 +197,8 @@ const SHORTCUT_LABEL: Record<ShortcutAction, string> = {
   scrollDown: 'Прокрутить подсказки вниз',
   expand: 'Развернуть / подробный ответ',
   panic: 'Аварийная остановка всего',
-  toggleDock: 'Скрыть / показать значок в Доке'
+  toggleDock: 'Скрыть / показать значок в Доке',
+  toggleRecord: 'Начать / остановить запись'
 }
 
 function toAccelerator(e: React.KeyboardEvent): string | null {
@@ -232,35 +233,37 @@ function ShortcutsTab({ ctx }: { ctx: Ctx }) {
       </div>
       {conflicts && <div className={`banner small ${conflicts.ok ? 'ok' : 'warn'}`}>{conflicts.detail}</div>}
       <div className="col" style={{ gap: 6 }}>
-        {(Object.keys(SHORTCUT_LABEL) as ShortcutAction[]).filter((a) => isMac || a !== 'toggleDock').map((a) => (
-          <div key={a} className="row">
-            <span className="grow">{SHORTCUT_LABEL[a]}</span>
-            {rec === a ? (
-              <input
-                className="input"
-                style={{ width: 220 }}
-                autoFocus
-                readOnly
-                placeholder="Нажмите сочетание…"
-                onBlur={() => setRec(null)}
-                onKeyDown={(e) => {
-                  e.preventDefault()
-                  if (e.key === 'Escape') return setRec(null)
-                  const acc = toAccelerator(e)
-                  if (acc) {
-                    void ctx.patch({ shortcuts: { [a]: acc } })
-                    setRec(null)
-                  }
-                }}
-              />
-            ) : (
-              <kbd style={{ minWidth: 160, textAlign: 'center' }}>{pretty(ctx.settings.shortcuts[a])}</kbd>
-            )}
-            <button className="btn sm" onClick={() => setRec(a)}>
-              Изменить
-            </button>
-          </div>
-        ))}
+        {(Object.keys(SHORTCUT_LABEL) as ShortcutAction[])
+          .filter((a) => isMac || a !== 'toggleDock')
+          .map((a) => (
+            <div key={a} className="row">
+              <span className="grow">{SHORTCUT_LABEL[a]}</span>
+              {rec === a ? (
+                <input
+                  className="input"
+                  style={{ width: 220 }}
+                  autoFocus
+                  readOnly
+                  placeholder="Нажмите сочетание…"
+                  onBlur={() => setRec(null)}
+                  onKeyDown={(e) => {
+                    e.preventDefault()
+                    if (e.key === 'Escape') return setRec(null)
+                    const acc = toAccelerator(e)
+                    if (acc) {
+                      void ctx.patch({ shortcuts: { [a]: acc } })
+                      setRec(null)
+                    }
+                  }}
+                />
+              ) : (
+                <kbd style={{ minWidth: 160, textAlign: 'center' }}>{pretty(ctx.settings.shortcuts[a])}</kbd>
+              )}
+              <button className="btn sm" onClick={() => setRec(a)}>
+                Изменить
+              </button>
+            </div>
+          ))}
       </div>
     </Section>
   )

@@ -67,6 +67,13 @@ export function Live({ ctx, snap }: { ctx: Ctx; snap: AppSnapshot }) {
               <span className="small muted">Собеседник</span>
               <Meter value={snap.levels.remote} />
             </div>
+            <button
+              className={`btn ${snap.recording ? 'danger' : ''}`}
+              onClick={() => void api.recording.toggle()}
+              title={pretty(ctx.settings.shortcuts.toggleRecord)}
+            >
+              {snap.recording ? '■ Остановить запись' : '● Запись'}
+            </button>
             <button className="btn" onClick={() => void api.session.toggleListen()}>
               {snap.listening ? t('Пауза') : t('Продолжить')}
             </button>
