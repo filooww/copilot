@@ -7,6 +7,7 @@ import type {
   ModelRole,
   Profile,
   ProviderConfig,
+  RecordKind,
   QuestionEvent,
   ScreenTask,
   SessionStartOptions,
@@ -78,7 +79,8 @@ export function emptySnapshot(): AppSnapshot {
     cost: { usd: 0, unknownPriced: 0, requests: 0 },
     budgetBlocked: null,
     levels: { user: 0, remote: 0 },
-    notice: null
+    notice: null,
+    recording: null
   }
 }
 
@@ -132,7 +134,8 @@ export class SessionManager {
       partial: {},
       segments: [],
       budgetBlocked: null,
-      notice: null
+      notice: null,
+      recording: null
     })
     this.syncCost()
     this.d.emit()
@@ -157,7 +160,7 @@ export class SessionManager {
     if (!this.snap.sessionId) return
     this.cancelAll()
     if (this.persist) this.d.db.endSession(this.snap.sessionId)
-    Object.assign(this.snap, { sessionId: null, state: 'stopped', listening: false, partial: {}, candidates: [] })
+    Object.assign(this.snap, { sessionId: null, state: 'stopped', listening: false, partial: {}, candidates: [], recording: null })
     // Capture statuses only come from the renderer while it captures, so stop resets them.
     this.snap.status.mic = OFF
     this.snap.status.system = OFF
@@ -203,6 +206,11 @@ export class SessionManager {
 
   setLevel(source: Source, rms: number): void {
     this.snap.levels[source] = rms
+  }
+
+  setRecording(kind: RecordKind | null): void {
+    this.snap.recording = kind
+    this.d.emit()
   }
 
   notice(text: string | null): void {
@@ -265,7 +273,11 @@ export class SessionManager {
     if (!this.coord) return
     const dec = this.coord.manual(trigger)
     // Auto-answer may have started on the phrase that just settled.
-    if (dec.type === 'reanswer' && [...this.inflight.values()].some((f) => f.kind === 'say' && f.questionId === dec.question.questionId && f.revision === dec.question.revision)) return
+    if (
+      dec.type === 'reanswer' &&
+      [...this.inflight.values()].some((f) => f.kind === 'say' && f.questionId === dec.question.questionId && f.revision === dec.question.revision)
+    )
+      return
     this.handle(dec, 'manual')
   }
 

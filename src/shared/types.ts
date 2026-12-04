@@ -179,7 +179,18 @@ export interface KnowledgeDoc {
 }
 
 export type ShortcutAction =
-  'toggleOverlay' | 'toggleListen' | 'answerNow' | 'toggleAuto' | 'snapRegion' | 'solveScreen' | 'scrollUp' | 'scrollDown' | 'expand' | 'panic' | 'toggleDock'
+  | 'toggleOverlay'
+  | 'toggleListen'
+  | 'answerNow'
+  | 'toggleAuto'
+  | 'snapRegion'
+  | 'solveScreen'
+  | 'scrollUp'
+  | 'scrollDown'
+  | 'expand'
+  | 'panic'
+  | 'toggleDock'
+  | 'toggleRecord'
 
 export interface OverlaySettings {
   bounds: { x: number; y: number; width: number; height: number } | null
@@ -209,7 +220,8 @@ export interface Settings {
   offline: boolean
   autoAnswer: boolean
   asr: { backend: 'cpu' | 'cuda'; model: string; language: 'auto' | Lang; vocabulary: string[]; threads: number }
-  audio: { micDeviceId: string | null; captureMic: boolean; captureSystem: boolean; record: boolean }
+  audio: { micDeviceId: string | null; captureMic: boolean; captureSystem: boolean }
+  recording: RecordingSettings
   contextWindowMin: number
   overlay: OverlaySettings
   shortcuts: Record<ShortcutAction, string>
@@ -221,6 +233,16 @@ export interface Settings {
   activeProfileId: string
   consent: Consent
   window: WindowSettings
+}
+
+export type RecordKind = 'audio' | 'video'
+
+export interface RecordingSettings {
+  /** Start recording with every session; otherwise only by the button or hotkey. */
+  auto: boolean
+  kind: RecordKind
+  /** null: the app's data folder. */
+  dir: string | null
 }
 
 export interface WindowSettings {
@@ -277,6 +299,7 @@ export interface AppSnapshot {
   budgetBlocked: string | null
   levels: Record<Source, number>
   notice: string | null
+  recording: RecordKind | null
 }
 
 export interface DiagCheck {

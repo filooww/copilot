@@ -10,6 +10,7 @@ import type {
   Profile,
   ProviderConfig,
   ProviderPreset,
+  RecordKind,
   ResumableSession,
   ScreenTask,
   SessionSummary,
@@ -34,7 +35,10 @@ interface Bridge {
 }
 
 export type CaptureMsg =
-  { action: 'start'; sessionId: string; startedAt: number } | { action: 'flush'; sources: Source[] } | { action: 'stop' | 'pause' | 'resume' }
+  | { action: 'start'; sessionId: string; startedAt: number; record: RecordKind | null }
+  | { action: 'record'; record: RecordKind | null }
+  | { action: 'flush'; sources: Source[] }
+  | { action: 'stop' | 'pause' | 'resume' }
 export interface PickerInit {
   codeLang: string
   dataUrl: string
@@ -152,6 +156,10 @@ export const api = {
     export: (id: string, fmt: 'md' | 'json') => call<string | null>('km:history:export', id, fmt),
     recordings: (id: string) => call<number>('km:history:recordings', id),
     showRecording: (id?: string) => call<void>('km:history:showRecording', id)
+  },
+  recording: {
+    toggle: () => call<void>('km:record:toggle'),
+    chooseDir: () => call<Settings>('km:record:chooseDir')
   },
   asr: {
     status: () => call<AsrStatus>('km:asr:status'),

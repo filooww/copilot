@@ -55,10 +55,11 @@ export function App() {
             micDeviceId: st.audio.micDeviceId,
             captureMic: st.audio.captureMic && st.consent.mic,
             captureSystem: st.audio.captureSystem && st.consent.system,
-            record: st.audio.record
+            record: m.record
           })
           setPage('live')
-        } else if (m.action === 'stop') void capture.current.stop()
+        } else if (m.action === 'record') void capture.current.setRecording(m.record)
+        else if (m.action === 'stop') void capture.current.stop()
         else if (m.action === 'flush') capture.current.flush(m.sources)
         else if (m.action === 'pause') void capture.current.pause()
         else void capture.current.resume()

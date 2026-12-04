@@ -10,7 +10,8 @@ const MAC_SHORTCUTS: Partial<Record<ShortcutAction, string>> = {
   toggleAuto: 'Control+5',
   toggleOverlay: 'Control+6',
   toggleListen: 'Control+7',
-  toggleDock: 'Control+8'
+  toggleDock: 'Control+8',
+  toggleRecord: 'Control+9'
 }
 
 const OLD_MAC_SHORTCUTS: Partial<Record<ShortcutAction, string[]>> = {
@@ -38,7 +39,8 @@ export const DEFAULT_SETTINGS: Settings = {
   offline: false,
   autoAnswer: false,
   asr: { backend: 'cpu', model: 'base', language: 'ru', vocabulary: ['PostgreSQL', 'FastAPI', 'Kubernetes', 'Docker', 'React', 'TypeScript'], threads: 6 },
-  audio: { micDeviceId: null, captureMic: true, captureSystem: true, record: false },
+  audio: { micDeviceId: null, captureMic: true, captureSystem: true },
+  recording: { auto: false, kind: 'audio', dir: null },
   contextWindowMin: 3,
   overlay: {
     bounds: null,
@@ -63,6 +65,7 @@ export const DEFAULT_SETTINGS: Settings = {
     panic: 'Control+Alt+Backspace',
     // Windows has no Dock; the taskbar button stays.
     toggleDock: '',
+    toggleRecord: 'Control+Alt+R',
     ...(process.platform === 'darwin' ? MAC_SHORTCUTS : {})
   },
   codeLang: 'Python',
