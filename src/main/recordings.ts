@@ -4,10 +4,23 @@ import { join } from 'node:path'
 const ID = /^[A-Za-z0-9-]{8,64}$/
 const EXT = new Set(['m4a', 'webm', 'mp4'])
 
-function stamp(at: number): string {
+const MONTHS = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек']
+
+/** «4 дек 17.29»: a colon is not allowed in macOS file names. */
+export function stamp(at: number): string {
   const d = new Date(at)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}-${p(d.getMinutes())}`
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getHours()}.${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** «Собеседование Яндекс 4 дек 17.29»; the default profile name adds nothing and is left out. */
+export function fileBase(at: number, profile?: string): string {
+  const name = (profile ?? '')
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 30)
+    .trim()
+  return ['Собеседование', name && name !== 'Основной' ? name : '', stamp(at)].filter(Boolean).join(' ')
 }
 
 /**
@@ -41,11 +54,11 @@ export class Recordings {
   }
 
   /** Throws when the folder can't be written, so the caller can tell the user. */
-  begin(sessionId: string, ext: string): string {
+  begin(sessionId: string, ext: string, profile?: string): string {
     if (!ID.test(sessionId) || !EXT.has(ext)) throw new Error('неверные параметры записи')
     const dir = this.dir
     mkdirSync(dir, { recursive: true })
-    const base = `Copilot ${stamp(Date.now())}`
+    const base = fileBase(Date.now(), profile)
     let path = join(dir, `${base}.${ext}`)
     for (let n = 2; existsSync(path); n++) path = join(dir, `${base} (${n}).${ext}`)
     writeFileSync(path, '', { flag: 'wx' })

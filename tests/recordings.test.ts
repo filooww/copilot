@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { Recordings } from '../src/main/recordings'
+import { fileBase, Recordings } from '../src/main/recordings'
 
 const ID = '0f8c2a1e-1111-4222-8333-944455556666'
 let root = ''
@@ -16,6 +16,13 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 describe('Recordings', () => {
+  it('names files short and readable', () => {
+    const at = new Date(2026, 11, 4, 17, 9).getTime()
+    expect(fileBase(at)).toBe('Собеседование 4 дек 17.09')
+    expect(fileBase(at, 'Основной')).toBe('Собеседование 4 дек 17.09')
+    expect(fileBase(at, ' Яндекс / Backend: ')).toBe('Собеседование Яндекс Backend 4 дек 17.09')
+  })
+
   it('appends chunks into one file per run and finds it by session', () => {
     const r = make()
     r.begin(ID, 'm4a')
